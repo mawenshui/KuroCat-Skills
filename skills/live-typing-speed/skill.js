@@ -151,11 +151,36 @@
     lastWakeReactAt: 0,
     tickCount: 0,
     bookDirty: false,
-    quoteIdx: 0
+    quoteIdx: 0,
+    theme: 'system'
   };
 
   // 账本 v2：days 每天存 { p: 峰值CPM, i: 空闲秒数 }；v1 的纯数字按 { p: 值, i: 0 } 兼容迁移
-  var book = { v: 2, days: {}, best: { cpm: 0, date: '' }, dockOn: true };
+  var book = { v: 2, days: {}, best: { cpm: 0, date: '' }, dockOn: true, theme: 'system' };
+
+  // Canvas 配色（表盘轨道 / 刻度 / 指针 / 火花线基线）；导出卡恒用浅色
+  var INK = {
+    light: { track: '#efe6d6', tick: '#cfc4b0', needle: '#3b3b46', sparkBase: '#e8dfcf' },
+    dark: { track: '#3a352e', tick: '#57503f', needle: '#ece7de', sparkBase: '#3a352e' }
+  };
+
+  /* ================= 主题 ================= */
+
+  function effectiveTheme() {
+    var th = state.theme;
+    if (th !== 'light' && th !== 'dark') {
+      th = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+    return th;
+  }
+
+  function applyTheme() {
+    document.body.setAttribute('data-theme', effectiveTheme());
+    var dots = document.querySelectorAll('.theme-dot');
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].classList.toggle('active', dots[i].getAttribute('data-theme-pick') === state.theme);
+    }
+  }
 
   /* ================= 工具函数 ================= */
 
@@ -241,10 +266,12 @@
           v: 2,
           days: days,
           best: (data.best && typeof data.best.cpm === 'number') ? data.best : { cpm: 0, date: '' },
-          dockOn: data.dockOn !== false
+          dockOn: data.dockOn !== false,
+          theme: (data.theme === 'light' || data.theme === 'dark' || data.theme === 'system') ? data.theme : 'system'
         };
       }
       state.dockOn = book.dockOn;
+      state.theme = book.theme || 'system';
       state.best = book.best;
       state.peakDate = todayStr();
       var entry = ensureDay(state.peakDate);
@@ -309,7 +336,8 @@
   // 在指定上下文绘制弧形表盘（窗口与导出卡共用）
   // 角度约定：160°（左下）经 270°（正上方）扫到 380°≡20°（右下），
   // 开口留在底部，数字读数放在开口区内，指针全程不经过文字。
-  function drawGauge(ctx, cx, cy, r, value, color, lineWidth) {
+  function drawGauge(ctx, cx, cy, r, value, color, lineWidth, ink) {
+    ink = ink || INK.light;
     var start = Math.PI * (160 / 180);
     var sweep = Math.PI * (220 / 180);
     var frac = Math.max(0, Math.min(1, value / GAUGE_MAX));
@@ -317,7 +345,7 @@
     // 底轨
     ctx.beginPath();
     ctx.arc(cx, cy, r, start, start + sweep, false);
-    ctx.strokeStyle = '#efe6d6';
+    ctx.strokeStyle = ink.track;
     ctx.lineWidth = lineWidth;
     ctx.lineCap = 'round';
     ctx.stroke();
@@ -333,7 +361,7 @@
 
     // 刻度
     ctx.lineWidth = Math.max(1.5, lineWidth * 0.12);
-    ctx.strokeStyle = '#cfc4b0';
+    ctx.strokeStyle = ink.tick;
     for (var i = 0; i <= 12; i++) {
       var ang = start + sweep * (i / 12);
       var inner = r - lineWidth * 0.85;
@@ -350,7 +378,7 @@
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(needleAng) * (r - lineWidth * 1.6), cy + Math.sin(needleAng) * (r - lineWidth * 1.6));
-    ctx.strokeStyle = '#3b3b46';
+    ctx.strokeStyle = ink.needle;
     ctx.lineWidth = Math.max(2.5, lineWidth * 0.2);
     ctx.lineCap = 'round';
     ctx.stroke();
@@ -373,7 +401,7 @@
     var tier = tierOf(Math.round(state.needle));
     gaugeCtx.clearRect(0, 0, GAUGE_W, GAUGE_H);
     // 轴心压低：指针活动区在轴心上方，数字读数位于轴心下方，互不重叠
-    drawGauge(gaugeCtx, GAUGE_W / 2, GAUGE_H * 0.76, GAUGE_W * 0.36, state.needle, tier.color, 16);
+    drawGauge(gaugeCtx, GAUGE_W / 2, GAUGE_H * 0.76, GAUGE_W * 0.36, state.needle, tier.color, 16, INK[effectiveTheme()]);
     requestAnimationFrame(renderGaugeFrame);
   }
 
@@ -398,7 +426,7 @@
     ctx.clearRect(0, 0, cssW, cssH);
 
     // 分隔基线
-    ctx.strokeStyle = '#e8dfcf';
+    ctx.strokeStyle = INK[effectiveTheme()].sparkBase;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(pad, cssH - pad);
@@ -753,8 +781,8 @@
         ctx.fillText('🐱', W / 2, catBoxY + catBoxH * 0.72);
       }
 
-      // 表盘：轴心压低，开口区放大数字，与窗口版同规则（指针全程在轴心上方）
-      drawGauge(ctx, W / 2, 950, 200, state.peakToday, tier.color, 30);
+      // 表盘：导出卡恒用浅色配色，保证分享图观感一致
+      drawGauge(ctx, W / 2, 950, 200, state.peakToday, tier.color, 30, INK.light);
 
       // 峰值大数字：位于轴心下方开口区，与轴心底保持足够间距
       ctx.textAlign = 'center';
@@ -882,6 +910,19 @@
       state.quoteIdx = (state.quoteIdx + 1) % pool.length;
       quote.textContent = pool[state.quoteIdx];
     }, 120000);
+    // 主题切换点
+    var dots = document.querySelectorAll('.theme-dot');
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].addEventListener('click', function () {
+        var pick = this.getAttribute('data-theme-pick');
+        if (pick !== 'light' && pick !== 'dark' && pick !== 'system') return;
+        state.theme = pick;
+        book.theme = pick;
+        markBookDirty();
+        applyTheme();
+        renderSpark();
+      });
+    }
   }
 
   function bindHostEvents() {
@@ -907,6 +948,15 @@
     for (var i = 0; i < SAMPLE_COUNT; i++) state.samples.push(0);
     state.peakDate = todayStr();
     bindUi();
+    applyTheme();
+    // 跟随系统：系统深浅切换时实时响应
+    if (window.matchMedia) {
+      try {
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+          if (state.theme === 'system') { applyTheme(); renderSpark(); }
+        });
+      } catch (e) { /* 旧内核不支持监听则忽略 */ }
+    }
     renderPeaks();
     renderSpark();
     requestAnimationFrame(renderGaugeFrame);

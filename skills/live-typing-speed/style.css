@@ -1,4 +1,4 @@
-/* 实时手速仪表盘 KCS-LIVE-SPEED · 浅色奶油卡片风 */
+﻿/* 实时手速仪表盘 KCS-LIVE-SPEED · 浅色奶油卡片风 */
 
 :root {
   --bg: #f6f1e7;
@@ -15,6 +15,21 @@
   --tier-4: #8b5cf6;
   --shadow: 0 10px 30px rgba(120, 100, 70, 0.12);
   --radius: 18px;
+  --panel: var(--panel);
+  --pill: var(--pill);
+}
+
+/* 深色主题：暖夜配色，与奶油色系同源 */
+body[data-theme="dark"] {
+  --bg: #171512;
+  --card: #211e1a;
+  --card-border: #38322a;
+  --ink: #ece7de;
+  --ink-soft: #b8af9f;
+  --ink-faint: #837a6a;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --panel: #2a2620;
+  --pill: #2e2a23;
 }
 
 * {
@@ -102,7 +117,7 @@ body {
 }
 
 .status-pill.connecting {
-  background: #f3ede2;
+  background: var(--pill);
   color: var(--ink-faint);
 }
 
@@ -148,7 +163,7 @@ body {
   justify-content: center;
   font-size: 52px;
   border-radius: 50%;
-  background: linear-gradient(160deg, #fdf3e0, #f6e8cf);
+  background: linear-gradient(160deg, var(--panel), var(--card));
 }
 
 .cat-refresh {
@@ -244,7 +259,7 @@ body {
 }
 
 .chip {
-  background: #faf5ea;
+  background: var(--panel);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 8px 10px;
@@ -268,7 +283,7 @@ body {
 /* ---------- 火花线 ---------- */
 
 .spark-card {
-  background: #faf5ea;
+  background: var(--panel);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 10px 12px 6px;
@@ -304,7 +319,7 @@ body {
 }
 
 .stat {
-  background: #faf5ea;
+  background: var(--panel);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   padding: 8px 6px;
@@ -404,12 +419,14 @@ body {
 .footer-row {
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 12px;
 }
 
 .privacy-pill {
   font-size: 11px;
   color: var(--ink-faint);
-  background: #f3ede2;
+  background: var(--pill);
   border-radius: 999px;
   padding: 4px 12px;
 }
@@ -432,4 +449,49 @@ body {
 
 .hidden {
   display: none !important;
+}
+
+
+/* ---------- 主题切换点 ---------- */
+
+.theme-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+
+.theme-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--card-border);
+  cursor: pointer;
+  padding: 0;
+}
+
+.theme-dot[data-theme-pick="light"] {
+  background: linear-gradient(135deg, #fffdf8 50%, #f2a541 50%);
+}
+
+.theme-dot[data-theme-pick="dark"] {
+  background: linear-gradient(135deg, #fffdf8 50%, #211e1a 50%);
+}
+
+.theme-dot[data-theme-pick="system"] {
+  background: linear-gradient(90deg, #fffdf8 50%, #211e1a 50%);
+}
+
+.theme-dot.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(242, 165, 65, 0.25);
+}
+
+/* 深色下的控件适配 */
+body[data-theme="dark"] .secondary-btn {
+  background: var(--panel);
+}
+
+body[data-theme="dark"] .cat-refresh {
+  background: var(--panel);
 }
