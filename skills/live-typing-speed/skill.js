@@ -753,17 +753,17 @@
         ctx.fillText('🐱', W / 2, catBoxY + catBoxH * 0.72);
       }
 
-      // 表盘
-      drawGauge(ctx, W / 2, 990, 220, state.peakToday, tier.color, 30);
+      // 表盘：轴心压低，开口区放大数字，与窗口版同规则（指针全程在轴心上方）
+      drawGauge(ctx, W / 2, 950, 200, state.peakToday, tier.color, 30);
 
-      // 峰值大数字
+      // 峰值大数字：位于轴心下方开口区，与轴心底保持足够间距
       ctx.textAlign = 'center';
       ctx.fillStyle = tier.color;
-      ctx.font = '800 150px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillText(String(state.peakToday), W / 2, 1065);
+      ctx.font = '800 140px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.fillText(String(state.peakToday), W / 2, 1160);
       ctx.fillStyle = '#a49b8d';
       ctx.font = '34px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillText(t('cardPeak') + ' · ' + t('unit'), W / 2, 1120);
+      ctx.fillText(t('cardPeak') + ' · ' + t('unit'), W / 2, 1215);
 
       // 四格统计
       var stats = [
@@ -774,9 +774,10 @@
       ];
       var boxW = 240;
       var gap = 20;
-      var totalW = boxW * 3 + gap * 2;
+      var totalW = boxW * stats.length + gap * (stats.length - 1);
       var startX = (W - totalW) / 2;
-      var boxY = 1180;
+      var boxY = 1255;
+      var boxH = 130;
       for (var i = 0; i < stats.length; i++) {
         var x = startX + i * (boxW + gap);
         ctx.fillStyle = '#ffffff';
@@ -784,25 +785,25 @@
         ctx.lineWidth = 2;
         if (ctx.roundRect) {
           ctx.beginPath();
-          ctx.roundRect(x, boxY, boxW, 150, 24);
+          ctx.roundRect(x, boxY, boxW, boxH, 24);
           ctx.fill();
           ctx.stroke();
         } else {
-          ctx.fillRect(x, boxY, boxW, 150);
-          ctx.strokeRect(x, boxY, boxW, 150);
+          ctx.fillRect(x, boxY, boxW, boxH);
+          ctx.strokeRect(x, boxY, boxW, boxH);
         }
         ctx.fillStyle = '#a49b8d';
         ctx.font = '26px "Segoe UI", "Microsoft YaHei", sans-serif';
-        ctx.fillText(stats[i].label, x + boxW / 2, boxY + 52);
+        ctx.fillText(stats[i].label, x + boxW / 2, boxY + 48);
         ctx.fillStyle = '#3b3b46';
-        ctx.font = 'bold 42px "Segoe UI", "Microsoft YaHei", sans-serif';
-        ctx.fillText(stats[i].val, x + boxW / 2, boxY + 110);
+        ctx.font = 'bold 40px "Segoe UI", "Microsoft YaHei", sans-serif';
+        ctx.fillText(stats[i].val, x + boxW / 2, boxY + 102);
       }
 
       // 页脚署名
       ctx.fillStyle = '#a49b8d';
       ctx.font = '26px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillText(t('cardFooter'), W / 2, H - 46);
+      ctx.fillText(t('cardFooter'), W / 2, H - 40);
 
       return cv.toDataURL('image/png');
     });

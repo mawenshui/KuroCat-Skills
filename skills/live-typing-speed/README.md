@@ -1,6 +1,6 @@
 # 实时手速仪表盘 · Live Typing Speedometer
 
-`KCS-LIVE-SPEED` · KuroCat 互动技能 · MIT · v1.1.1 · by 温小水
+`KCS-LIVE-SPEED` · KuroCat 互动技能 · MIT · v1.1.2 · by 温小水
 
 ## 它做什么
 
