@@ -52,7 +52,9 @@
       k10: '近 10 秒',
       k60: '近 60 秒',
       active: '连续活跃',
+      idle: '今日空闲',
       mins: '分钟',
+      minsShort: '分',
       peak: '今日峰值',
       best: '历史峰值',
       keys: '今日按键',
@@ -87,7 +89,9 @@
       k10: 'Last 10s',
       k60: 'Last 60s',
       active: 'Active for',
+      idle: 'Idle Today',
       mins: 'min',
+      minsShort: 'm',
       peak: "Today's Peak",
       best: 'All-time Peak',
       keys: 'Keys Today',
@@ -134,7 +138,7 @@
     peakToday: 0,
     peakDate: '',
     best: { cpm: 0, date: '' },
-    today: { totalKeys: 0, totalClicks: 0 },
+    today: { totalKeys: 0, totalClicks: 0, idleSecs: 0 },
     samples: [],
     needle: 0,            // 表盘指针当前角度对应的平滑值
     dockOn: true,
@@ -148,7 +152,8 @@
     quoteIdx: 0
   };
 
-  var book = { v: 1, days: {}, best: { cpm: 0, date: '' }, dockOn: true };
+  // 账本 v2：days 每天存 { p: 峰值CPM, i: 空闲秒数 }；v1 的纯数字按 { p: 值, i: 0 } 兼容迁移
+  var book = { v: 2, days: {}, best: { cpm: 0, date: '' }, dockOn: true };
 
   /* ================= 工具函数 ================= */
 
@@ -172,6 +177,13 @@
     var m = Math.floor(secs / 60);
     if (m < 60) return m + ' ' + t('mins');
     return Math.floor(m / 60) + ' h ' + (m % 60) + ' ' + t('mins');
+  }
+
+  // 紧凑格式：五列统计格内使用（如 2h35 / 8 分）
+  function fmtShort(secs) {
+    var m = Math.floor(secs / 60);
+    if (m < 60) return m + ' ' + t('minsShort');
+    return Math.floor(m / 60) + 'h' + (m % 60);
   }
 
   function tierOf(cpm) {
@@ -211,9 +223,20 @@
     if (!k || !k.storage) return Promise.resolve();
     return k.storage.get(BOOK_KEY).then(function (data) {
       if (data && typeof data === 'object') {
+        var days = {};
+        if (data.days && typeof data.days === 'object') {
+          for (var key in data.days) {
+            var v = data.days[key];
+            if (typeof v === 'number') {
+              days[key] = { p: v, i: 0 }; // v1 纯数字旧格式
+            } else if (v && typeof v === 'object') {
+              days[key] = { p: Number(v.p) || 0, i: Number(v.i) || 0 };
+            }
+          }
+        }
         book = {
-          v: 1,
-          days: (data.days && typeof data.days === 'object') ? data.days : {},
+          v: 2,
+          days: days,
           best: (data.best && typeof data.best.cpm === 'number') ? data.best : { cpm: 0, date: '' },
           dockOn: data.dockOn !== false
         };
@@ -221,9 +244,19 @@
       state.dockOn = book.dockOn;
       state.best = book.best;
       state.peakDate = todayStr();
-      state.peakToday = Number(book.days[state.peakDate]) || 0;
+      var entry = ensureDay(state.peakDate);
+      state.peakToday = entry.p;
+      state.today.idleSecs = entry.i;
       syncDockBtn();
     }).catch(function () {});
+  }
+
+  // 取当日账本条目，不存在则初始化
+  function ensureDay(date) {
+    if (!book.days[date] || typeof book.days[date] !== 'object') {
+      book.days[date] = { p: 0, i: 0 };
+    }
+    return book.days[date];
   }
 
   function saveBook() {
@@ -409,25 +442,39 @@
   /* ================= 实时数据循环 ================= */
 
   function applyLive(ls) {
-    // 跨天自动重置今日峰值
+    // 跨天自动重置今日峰值与空闲累计
     var today = todayStr();
     if (today !== state.peakDate) {
       state.peakDate = today;
-      state.peakToday = Number(book.days[today]) || 0;
-      state.today = { totalKeys: 0, totalClicks: 0 };
+      var fresh = ensureDay(today);
+      state.peakToday = fresh.p;
+      state.today = { totalKeys: 0, totalClicks: 0, idleSecs: fresh.i };
       refreshToday();
       pruneBook();
       markBookDirty();
     }
 
-    state.cpm = Math.max(0, Math.round(Number(ls && ls.cpm) || 0));
-    state.keys10 = Math.max(0, Math.round(Number(ls && ls.keysLast10s) || 0));
+    var keys10 = Math.max(0, Math.round(Number(ls && ls.keysLast10s) || 0));
+    state.keys10 = keys10;
     state.keys60 = Math.max(0, Math.round(Number(ls && ls.keysLast60s) || 0));
     state.activeSecs = Math.max(0, Number(ls && ls.activeSessionSecs) || 0);
     state.idleSecs = Math.max(0, Number(ls && ls.idleSecs) || 0);
 
+    // 有效手速：用近 10 秒键数折算每分钟（× 6），窗口短、无长尾；
+    // 近 10 秒没有任何键入则立即归零，过滤掉宿主长窗口均值带来的「虚假缓慢下降」
+    var cpm10 = keys10 * 6;
+    state.cpm = keys10 > 0 ? cpm10 : 0;
+
+    // 今日空闲时长累计：近 10 秒无键入即记 1 秒空闲
+    var entry = ensureDay(today);
+    if (keys10 <= 0 && entry.i < 86400) {
+      entry.i += 1;
+      state.today.idleSecs = entry.i;
+      markBookDirty();
+    }
+
     pushSample(state.cpm);
-    updatePeaks(state.cpm);
+    updatePeaks(cpm10);
     updateMood();
     renderLive();
     renderSpark();
@@ -450,7 +497,7 @@
     if (cpm <= state.peakToday) return;
     var prevBest = state.best.cpm;
     state.peakToday = cpm;
-    book.days[state.peakDate] = cpm;
+    ensureDay(state.peakDate).p = cpm;
     markBookDirty();
     var isAllTime = cpm > prevBest;
     if (isAllTime) {
@@ -629,6 +676,7 @@
     setText('val-k10', String(state.keys10));
     setText('val-k60', String(state.keys60));
     setText('val-active', fmtDuration(state.activeSecs));
+    setText('val-idle', fmtShort(state.today.idleSecs));
     setText('spark-now', state.cpm > 0 ? state.cpm + ' ' + t('unitShort') : '');
 
     var tier = tierOf(state.cpm);
@@ -714,14 +762,15 @@
       ctx.font = '34px "Segoe UI", "Microsoft YaHei", sans-serif';
       ctx.fillText(t('cardPeak') + ' · ' + t('unit'), W / 2, 1120);
 
-      // 三格统计
+      // 四格统计
       var stats = [
         { label: t('keys'), val: fmt(state.today.totalKeys) },
         { label: t('clicks'), val: fmt(state.today.totalClicks) },
-        { label: t('cardActive'), val: fmtDuration(state.activeSecs) }
+        { label: t('cardActive'), val: fmtDuration(state.activeSecs) },
+        { label: t('idle'), val: fmtDuration(state.today.idleSecs) }
       ];
-      var boxW = 300;
-      var gap = 30;
+      var boxW = 240;
+      var gap = 20;
       var totalW = boxW * 3 + gap * 2;
       var startX = (W - totalW) / 2;
       var boxY = 1180;
@@ -784,6 +833,7 @@
     setText('lbl-k10', t('k10'));
     setText('lbl-k60', t('k60'));
     setText('lbl-active', t('active'));
+    setText('lbl-idle', t('idle'));
     setText('lbl-peak', t('peak'));
     setText('lbl-best', t('best'));
     setText('lbl-keys', t('keys'));
