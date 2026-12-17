@@ -61,6 +61,26 @@
         <canvas id="spark-canvas"></canvas>
       </section>
 
+      <!-- 多周期统计 -->
+      <section class="stats-card">
+        <div class="stats-head">
+          <span class="stats-title" id="stats-title">统计</span>
+          <div class="seg-tabs" role="tablist">
+            <button type="button" class="seg active" data-range="day">今日</button>
+            <button type="button" class="seg" data-range="week">本周</button>
+            <button type="button" class="seg" data-range="month">本月</button>
+            <button type="button" class="seg" data-range="year">今年</button>
+          </div>
+        </div>
+        <div class="stats-metrics">
+          <div class="chip"><span class="chip-label" id="lbl-s-active">活跃天数</span><span class="chip-value" id="val-s-active">-</span></div>
+          <div class="chip"><span class="chip-label" id="lbl-s-peak">峰值</span><span class="chip-value" id="val-s-peak">-</span></div>
+          <div class="chip"><span class="chip-label" id="lbl-s-avg">平均峰值</span><span class="chip-value" id="val-s-avg">-</span></div>
+          <div class="chip"><span class="chip-label" id="lbl-s-idle">累计空闲</span><span class="chip-value" id="val-s-idle">-</span></div>
+        </div>
+        <canvas id="stats-canvas"></canvas>
+      </section>
+
       <!-- 今日与历史战绩 -->
       <section class="stat-grid">
         <div class="stat">

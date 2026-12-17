@@ -55,6 +55,10 @@
       idle: '今日空闲',
       mins: '分钟',
       minsShort: '分',
+      stats: '统计',
+      tabDay: '今日', tabWeek: '本周', tabMonth: '本月', tabYear: '今年',
+      sActive: '活跃天数', sPeak: '峰值', sAvg: '平均峰值', sIdle: '累计空闲',
+      days: '天', avgOf: '均值',
       peak: '今日峰值',
       best: '历史峰值',
       keys: '今日按键',
@@ -93,6 +97,10 @@
       idle: 'Idle Today',
       mins: 'min',
       minsShort: 'm',
+      stats: 'Stats',
+      tabDay: 'Today', tabWeek: 'Week', tabMonth: 'Month', tabYear: 'Year',
+      sActive: 'Active Days', sPeak: 'Peak', sAvg: 'Avg Peak', sIdle: 'Idle Total',
+      days: 'd', avgOf: 'avg',
       peak: "Today's Peak",
       best: 'All-time Peak',
       keys: 'Keys Today',
@@ -152,7 +160,8 @@
     tickCount: 0,
     bookDirty: false,
     quoteIdx: 0,
-    theme: 'system'
+    theme: 'system',
+    statsTab: 'day'
   };
 
   // 账本 v2：days 每天存 { p: 峰值CPM, i: 空闲秒数 }；v1 的纯数字按 { p: 值, i: 0 } 兼容迁移
@@ -160,8 +169,8 @@
 
   // Canvas 配色（表盘轨道 / 刻度 / 指针 / 火花线基线）；导出卡恒用浅色
   var INK = {
-    light: { track: '#efe6d6', tick: '#cfc4b0', needle: '#3b3b46', sparkBase: '#e8dfcf' },
-    dark: { track: '#3a352e', tick: '#57503f', needle: '#ece7de', sparkBase: '#3a352e' }
+    light: { track: '#efe6d6', tick: '#cfc4b0', needle: '#3b3b46', sparkBase: '#e8dfcf', label: '#3b3b46', muted: '#a49b8d', barEmpty: 'rgba(207, 196, 176, 0.35)' },
+    dark: { track: '#3a352e', tick: '#57503f', needle: '#ece7de', sparkBase: '#3a352e', label: '#ece7de', muted: '#837a6a', barEmpty: 'rgba(87, 80, 63, 0.5)' }
   };
 
   /* ================= 主题 ================= */
@@ -470,6 +479,119 @@
     ctx.fill();
   }
 
+  /* ================= 多周期统计 ================= */
+
+  function dateKey(d) {
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  // 各周期起点：今日 / 本周（周一起）/ 本月 / 今年
+  function periodStart(tab) {
+    var now = new Date();
+    now.setHours(0, 0, 0, 0);
+    if (tab === 'week') {
+      var wd = (now.getDay() + 6) % 7; // 周一为 0
+      now.setDate(now.getDate() - wd);
+    } else if (tab === 'month') {
+      now.setDate(1);
+    } else if (tab === 'year') {
+      now.setMonth(0, 1);
+    }
+    return now;
+  }
+
+  var statsCtx = null;
+
+  function renderStats() {
+    var tab = state.statsTab;
+    var start = periodStart(tab);
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    var activeDays = 0, peak = 0, peakDate = '', peakSum = 0, peakDays = 0, idleSum = 0;
+    var bars = [];
+    for (var d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
+      var key = dateKey(d);
+      var e = book.days[key];
+      var p = e ? e.p : 0;
+      if (p > 0) {
+        activeDays++;
+        peakSum += p;
+        peakDays++;
+        if (p > peak) { peak = p; peakDate = key; }
+      }
+      idleSum += e ? e.i : 0;
+      bars.push({ key: key, peak: p, isToday: key === state.peakDate });
+    }
+
+    setText('val-s-active', activeDays + ' ' + t('days'));
+    setText('val-s-peak', peak > 0 ? String(peak) : '-');
+    setText('val-s-avg', peakDays > 0 ? String(Math.round(peakSum / peakDays)) : '-');
+    setText('val-s-idle', fmtShort(idleSum));
+
+    drawStatsChart(bars);
+  }
+
+  function drawStatsChart(bars) {
+    var cv = $('stats-canvas');
+    if (!cv || !bars.length) return;
+    var cssW = cv.clientWidth || 440;
+    var cssH = 88;
+    var ctx = setupCanvas(cv, cssW, cssH);
+    var ink = INK[effectiveTheme()];
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    var scale = Math.max(60, state.best.cpm);
+    var maxPeak = 0;
+    for (var b = 0; b < bars.length; b++) maxPeak = Math.max(maxPeak, bars[b].peak);
+    scale = Math.max(scale, maxPeak);
+
+    var padB = 14;
+    var plotH = cssH - padB - 2;
+    var n = bars.length;
+    var slot = cssW / n;
+    var barW = Math.max(1, Math.min(18, slot * 0.62));
+
+    for (var i = 0; i < n; i++) {
+      var bar = bars[i];
+      var x = slot * i + (slot - barW) / 2;
+      var h = bar.peak > 0 ? Math.max(2, (plotH * bar.peak) / scale) : 0;
+      if (h > 0) {
+        ctx.fillStyle = tierOf(bar.peak).color;
+        if (bar.isToday && n > 1) {
+          ctx.globalAlpha = 1;
+        } else if (bar.isToday) {
+          ctx.globalAlpha = 1;
+        }
+        ctx.beginPath();
+        if (ctx.roundRect) { ctx.roundRect(x, cssH - padB - h, barW, h, Math.min(3, barW / 2)); }
+        else { ctx.rect(x, cssH - padB - h, barW, h); }
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = ink.barEmpty;
+        ctx.fillRect(x, cssH - padB - 2, barW, 2);
+      }
+    }
+
+    // 基线与首尾日期标签
+    ctx.strokeStyle = ink.sparkBase;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, cssH - padB + 0.5);
+    ctx.lineTo(cssW, cssH - padB + 0.5);
+    ctx.stroke();
+
+    ctx.fillStyle = ink.muted;
+    ctx.font = '10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(bars[0].key.slice(5), 0, cssH - 2);
+    if (n > 1) {
+      ctx.textAlign = 'right';
+      ctx.fillText(bars[n - 1].key.slice(5), cssW, cssH - 2);
+    }
+  }
+
   /* ================= 实时数据循环 ================= */
 
   function applyLive(ls) {
@@ -511,6 +633,7 @@
     renderSpark();
 
     if (state.tickCount % 2 === 0) syncDock();
+    if (state.tickCount % 30 === 5) renderStats();
   }
 
   function tick() {
@@ -866,6 +989,17 @@
     setText('lbl-k60', t('k60'));
     setText('lbl-active', t('active'));
     setText('lbl-idle', t('idle'));
+    setText('stats-title', t('stats'));
+    setText('lbl-s-active', t('sActive'));
+    setText('lbl-s-peak', t('sPeak'));
+    setText('lbl-s-avg', t('sAvg'));
+    setText('lbl-s-idle', t('sIdle'));
+    var tabKeys = { day: 'tabDay', week: 'tabWeek', month: 'tabMonth', year: 'tabYear' };
+    var segs = document.querySelectorAll('.seg');
+    for (var si = 0; si < segs.length; si++) {
+      var rk = segs[si].getAttribute('data-range');
+      if (tabKeys[rk]) segs[si].textContent = t(tabKeys[rk]);
+    }
     setText('lbl-peak', t('peak'));
     setText('lbl-best', t('best'));
     setText('lbl-keys', t('keys'));
@@ -910,6 +1044,19 @@
       state.quoteIdx = (state.quoteIdx + 1) % pool.length;
       quote.textContent = pool[state.quoteIdx];
     }, 120000);
+    // 统计周期切换
+    var segs = document.querySelectorAll('.seg');
+    for (var j = 0; j < segs.length; j++) {
+      segs[j].addEventListener('click', function () {
+        var range = this.getAttribute('data-range');
+        if (range === state.statsTab) return;
+        state.statsTab = range;
+        for (var k = 0; k < segs.length; k++) {
+          segs[k].classList.toggle('active', segs[k] === this);
+        }
+        renderStats();
+      });
+    }
     // 主题切换点
     var dots = document.querySelectorAll('.theme-dot');
     for (var i = 0; i < dots.length; i++) {
@@ -921,6 +1068,7 @@
         markBookDirty();
         applyTheme();
         renderSpark();
+        renderStats();
       });
     }
   }
@@ -953,7 +1101,7 @@
     if (window.matchMedia) {
       try {
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
-          if (state.theme === 'system') { applyTheme(); renderSpark(); }
+          if (state.theme === 'system') { applyTheme(); renderSpark(); renderStats(); }
         });
       } catch (e) { /* 旧内核不支持监听则忽略 */ }
     }
@@ -984,6 +1132,7 @@
         renderPeaks();
         refreshToday();
         refreshSnapshot();
+        renderStats();
         bindHostEvents();
         setInterval(tick, 1000);
         setInterval(saveBookTick, 10000);
