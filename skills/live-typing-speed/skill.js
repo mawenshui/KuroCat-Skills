@@ -66,6 +66,7 @@
       copied: '已复制战绩卡到剪贴板',
       saved: '已保存 PNG 战绩卡',
       fail: '导出失败，请重试',
+      needHost: '未连接宿主：请在 KuroCat 桌宠中打开本技能',
       offline: '未连接宿主',
       live: '手速监测中',
       dozing: '打盹中 😴',
@@ -103,6 +104,7 @@
       copied: 'Speed card copied to clipboard',
       saved: 'Speed card saved as PNG',
       fail: 'Export failed, please retry',
+      needHost: 'Host not connected: open this skill inside KuroCat',
       offline: 'Host not connected',
       live: 'Monitoring',
       dozing: 'Dozing 😴',
@@ -179,8 +181,9 @@
     return Math.floor(m / 60) + ' h ' + (m % 60) + ' ' + t('mins');
   }
 
-  // 紧凑格式：五列统计格内使用（如 2h35 / 8 分）
+  // 紧凑格式：五列统计格内使用（不足 1 分钟按秒显示，如 45 s / 2h35）
   function fmtShort(secs) {
+    if (secs < 60) return Math.floor(secs) + ' s';
     var m = Math.floor(secs / 60);
     if (m < 60) return m + ' ' + t('minsShort');
     return Math.floor(m / 60) + 'h' + (m % 60);
@@ -813,7 +816,7 @@
 
   function doExport(mode) {
     var k = api();
-    if (!k || !k.image) { showToast(t('fail'), true); return; }
+    if (!k || !k.image) { showToast(t('needHost'), true); return; }
     buildCard().then(function (dataUrl) {
       var p = mode === 'copy'
         ? (typeof k.image.copyPng === 'function' ? k.image.copyPng(dataUrl) : null)
