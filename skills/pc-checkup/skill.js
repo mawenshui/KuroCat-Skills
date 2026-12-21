@@ -145,16 +145,21 @@
   }
 
   function applyStore(raw) {
+    var data = raw;
+    // 宿主可能原样返回字符串（set 存什么 get 就回什么），做兼容解析
+    if (typeof data === 'string') {
+      try { data = JSON.parse(data); } catch (e) { data = null; }
+    }
     var prefs = defaultPrefs();
     var store = { v: 1, prefs: prefs, battHist: {}, checks: [] };
-    if (raw && typeof raw === 'object') {
-      if (raw.prefs && typeof raw.prefs === 'object') {
+    if (data && typeof data === 'object') {
+      if (data.prefs && typeof data.prefs === 'object') {
         for (var k in prefs) {
-          if (Object.prototype.hasOwnProperty.call(raw.prefs, k) && raw.prefs[k] !== undefined) prefs[k] = raw.prefs[k];
+          if (Object.prototype.hasOwnProperty.call(data.prefs, k) && data.prefs[k] !== undefined) prefs[k] = data.prefs[k];
         }
       }
-      if (raw.battHist && typeof raw.battHist === 'object') store.battHist = raw.battHist;
-      if (Array.isArray(raw.checks)) store.checks = raw.checks;
+      if (data.battHist && typeof data.battHist === 'object') store.battHist = data.battHist;
+      if (Array.isArray(data.checks)) store.checks = data.checks;
     }
     if (!Array.isArray(prefs.dockMetrics) || !prefs.dockMetrics.length) prefs.dockMetrics = defaultPrefs().dockMetrics;
     prefs.dockMetrics = prefs.dockMetrics.filter(function (m) { return METRIC_KEYS.indexOf(m) >= 0; });
@@ -181,15 +186,16 @@
     var ks = window.KuroSkill;
     if (!ks || !ks.storage) return;
     var payload = { v: 1, prefs: state.prefs, battHist: state.store.battHist, checks: state.store.checks };
+    // 仅用字符串长度做体积预算估算，实际传入对象（宿主会原样回传，get 后无需再解析也能兼容）
     var text = '';
     try { text = JSON.stringify(payload); } catch (e) { return; }
     // 极端情况下裁剪历史，确保远低于 512KB 隔离存储上限
     if (text.length > STORE_SAFE_BYTES) {
       state.store.battHist = {};
       state.store.checks = state.store.checks.slice(-5);
-      try { text = JSON.stringify({ v: 1, prefs: state.prefs, battHist: {}, checks: state.store.checks }); } catch (e2) { return; }
+      payload = { v: 1, prefs: state.prefs, battHist: {}, checks: state.store.checks };
     }
-    var p = ks.storage.set(STORE_KEY, text);
+    var p = ks.storage.set(STORE_KEY, payload);
     if (p && typeof p.catch === 'function') p.catch(function () {});
   }
 
@@ -209,6 +215,10 @@
     if (!ks || !ks.system || typeof ks.system.getStatus !== 'function') return Promise.resolve();
     return ks.system.getStatus().then(function (res) {
       state.sys = normalizeSys(res);
+      // 台式机无电量字段时自动收起电量相关 UI
+      if (state.sys) {
+        state.hasBattery = state.sys.pct !== null && state.sys.pct !== undefined;
+      }
     }).catch(function () {});
   }
 
@@ -222,9 +232,9 @@
     return {
       pct: pct === null ? null : clamp(Math.round(pct), 0, 100),
       charging: charging,
-      gaming: firstBool([r.gaming, r.isGaming, r.gameMode]),
-      tablet: firstBool([r.tablet, r.isTablet, r.drawingTablet, r.penTablet]),
-      gamepad: firstBool([r.gamepad, r.hasGamepad, r.controller]),
+      gaming: firstBool([r.gaming, r.gameActive, r.isGaming, r.gameMode]),
+      tablet: firstBool([r.tablet, r.tabletActive, r.isTablet, r.drawingTablet, r.penTablet]),
+      gamepad: firstBool([r.gamepad, r.gamepadActive, r.hasGamepad, r.controller]),
       idleSecs: firstNum([r.idleSecs, r.idleSeconds, r.idle])
     };
   }
@@ -419,6 +429,9 @@
     if (toggle) toggle.checked = !!state.prefs.careEnabled;
     var body = document.getElementById('careBody');
     if (body) body.classList.toggle('hidden', !state.hasBattery);
+    // 台式机 / 未提供电量：整张电量卡一起收起
+    var card = document.getElementById('cardBattery');
+    if (card) card.classList.toggle('hidden', !state.hasBattery);
     setText('highPct', state.prefs.highPct + '%');
     setText('lowPct', state.prefs.lowPct + '%');
     drawSpark();
@@ -687,7 +700,7 @@
       specs.push({
         id: HOST_SEDENTARY_ID,
         kind: 'focus_streak',
-        focusMinutes: clamp(state.prefs.sedentaryMinutes, 15, 240),
+        thresholdMinutes: clamp(state.prefs.sedentaryMinutes, 15, 240),
         enabled: true,
         title: state.lang === 'zh' ? '🧘 久坐提醒' : '🧘 Sedentary reminder',
         sub: state.lang === 'zh' ? '连续工作 ' + state.prefs.sedentaryMinutes + ' 分钟啦，起身活动一下' : 'You have been working ' + state.prefs.sedentaryMinutes + ' min — stretch a bit',
@@ -833,7 +846,25 @@
     ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
   }
 
-  function buildPoster() {
+  // 等待猫快照解码完成再绘制，避免导出图留白
+  function loadCatImage() {
+    return new Promise(function (resolve) {
+      if (!state.catUrl) {
+        resolve(null);
+        return;
+      }
+      var img = new Image();
+      img.onload = function () {
+        resolve(img.complete && img.naturalWidth ? img : null);
+      };
+      img.onerror = function () {
+        resolve(null);
+      };
+      img.src = state.catUrl;
+    });
+  }
+
+  function buildPoster(catImg) {
     var ck = computeCheckup();
     var W = 1080, H = 1440;
     var cv = document.createElement('canvas');
@@ -858,15 +889,15 @@
     ctx.font = '30px "Segoe UI", sans-serif';
     ctx.fillText(d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + '  ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()), 74, 182);
 
-    // 猫快照圆框
-    var catDone = false;
-    if (state.catUrl) {
-      var img = new Image();
-      // 注意：绘制为异步，先同步画其余内容
-      catDone = false;
-      img.onload = function () { /* 已在下方统一处理 */ };
-      img.src = state.catUrl;
-      cv._catImg = img;
+    // 猫快照由调用方等待解码完成后传入，这里直接绘制
+    if (catImg) {
+      ctx.save();
+      roundRect(ctx, W - 380, 250, 300, 300, 40);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.clip();
+      drawCover(ctx, catImg, W - 380, 250, 300, 300);
+      ctx.restore();
     }
 
     // 健康分大环
@@ -952,46 +983,37 @@
     ctx.textAlign = 'center';
     ctx.fillText(t('posterFoot'), W / 2, H - 70);
 
-    // 猫快照（同步尝试绘制；若图片尚未解码则留白）
-    if (cv._catImg && cv._catImg.complete && cv._catImg.naturalWidth) {
-      ctx.save();
-      roundRect(ctx, W - 380, 250, 300, 300, 40);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
-      ctx.clip();
-      drawCover(ctx, cv._catImg, W - 380, 250, 300, 300);
-      ctx.restore();
-    }
-
     return cv.toDataURL('image/png');
   }
 
   function exportPoster() {
-    try {
-      var dataUrl = buildPoster();
-      var fname = 'pc-checkup-' + dayKey(new Date()) + '.png';
-      var ks = window.KuroSkill;
-      if (ks && ks.image && typeof ks.image.savePng === 'function') {
-        var p = ks.image.savePng(dataUrl, fname).then(function () {
-          showToast(t('toastSaved'));
-        }).catch(function () {
-          if (ks.image.copyPng) {
-            return ks.image.copyPng(dataUrl).then(function () { showToast(t('toastCopied')); }).catch(function () {});
-          }
-        });
-        if (p && typeof p.catch === 'function') p.catch(function () {});
-        return;
+    loadCatImage().then(function (catImg) {
+      try {
+        var dataUrl = buildPoster(catImg);
+        var fname = 'pc-checkup-' + dayKey(new Date()) + '.png';
+        var ks = window.KuroSkill;
+        if (ks && ks.image && typeof ks.image.savePng === 'function') {
+          var p = ks.image.savePng(dataUrl, fname).then(function () {
+            showToast(t('toastSaved'));
+          }).catch(function () {
+            if (ks.image.copyPng) {
+              return ks.image.copyPng(dataUrl).then(function () { showToast(t('toastCopied')); }).catch(function () {});
+            }
+          });
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+          return;
+        }
+        // 浏览器预览环境：本地下载
+        var a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fname;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } catch (e) {
+        showToast(t('toastExportFail'));
       }
-      // 浏览器预览环境：本地下载
-      var a = document.createElement('a');
-      a.href = dataUrl;
-      a.download = fname;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } catch (e) {
-      showToast(t('toastExportFail'));
-    }
+    });
   }
 
   /* ---------- 事件绑定 ---------- */

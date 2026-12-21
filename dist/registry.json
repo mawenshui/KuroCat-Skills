@@ -2580,7 +2580,7 @@
       "schemaVersion": 1,
       "id": "pc-checkup",
       "code": "KCS-PC-CHECKUP",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "apiVersion": 2,
       "minClientVersion": "5.2.5",
       "author": "温小水",
@@ -2658,9 +2658,9 @@
         "de-DE": "100% lokal & offline: liest nur anonymisierte Akkuprozent, Ladezustand, numerische Tastatur-/Maus-Aggregate (Tempo/Fokus/Idle-Sekunden) und Spielemodus-Flags. Berührt nie Tasteninhalte, Fenstertitel oder Dateien; null Netzwerk; Daten bleiben im isolierten Speicher des Skills."
       },
       "sourcePath": "skills/pc-checkup",
-      "packFile": "packs/pc-checkup@1.0.0.kcskill.json",
-      "packSha256": "d36313ac963300858cd6d0fa2421b919214b4d882f61b3d552041ff0a125c082",
-      "packBytes": 76697,
+      "packFile": "packs/pc-checkup@1.0.1.kcskill.json",
+      "packSha256": "f7c13d70d322c96cb12699532a97fc2f6f70927525b19cb94f89937fae4fb0ac",
+      "packBytes": 77664,
       "iconSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\">\n  <defs>\n    <linearGradient id=\"bg\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\">\n      <stop offset=\"0\" stop-color=\"#eaf6ff\"/>\n      <stop offset=\"1\" stop-color=\"#dff3ea\"/>\n    </linearGradient>\n    <linearGradient id=\"pulse\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\">\n      <stop offset=\"0\" stop-color=\"#5aa9e6\"/>\n      <stop offset=\"1\" stop-color=\"#43c59e\"/>\n    </linearGradient>\n  </defs>\n  <rect x=\"4\" y=\"4\" width=\"120\" height=\"120\" rx=\"28\" fill=\"url(#bg)\" stroke=\"#bcd9ea\" stroke-width=\"3\"/>\n  <path d=\"M34 34 L34 52 Q34 60 42 60 L50 60\" fill=\"none\" stroke=\"#5aa9e6\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n  <path d=\"M94 34 L94 52 Q94 60 86 60 L78 60\" fill=\"none\" stroke=\"#5aa9e6\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n  <circle cx=\"34\" cy=\"30\" r=\"9\" fill=\"none\" stroke=\"#5aa9e6\" stroke-width=\"7\"/>\n  <circle cx=\"63\" cy=\"76\" r=\"13\" fill=\"none\" stroke=\"#43c59e\" stroke-width=\"8\"/>\n  <path d=\"M63 63 L63 56\" stroke=\"#43c59e\" stroke-width=\"8\" stroke-linecap=\"round\"/>\n  <path d=\"M18 92 L46 92 L54 78 L64 106 L72 92 L110 92\" fill=\"none\" stroke=\"url(#pulse)\" stroke-width=\"7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n  <path d=\"M88 30 L88 40 M83 35 L93 35\" stroke=\"#f2a35e\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n</svg>"
     },
     {

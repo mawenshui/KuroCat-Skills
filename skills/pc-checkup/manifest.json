@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "pc-checkup",
   "code": "KCS-PC-CHECKUP",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": 2,
   "minClientVersion": "5.2.5",
   "author": "温小水",
