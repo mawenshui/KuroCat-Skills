@@ -1,4 +1,4 @@
-﻿/* 实时手速仪表盘 KCS-LIVE-SPEED · 浅色奶油卡片风 */
+/* 实时手速仪表盘 KCS-LIVE-SPEED · 浅色奶油卡片风 */
 
 :root {
   --bg: #f6f1e7;
@@ -15,8 +15,8 @@
   --tier-4: #8b5cf6;
   --shadow: 0 10px 30px rgba(120, 100, 70, 0.12);
   --radius: 18px;
-  --panel: var(--panel);
-  --pill: var(--pill);
+  --panel: #faf5ea;
+  --pill: #f3ede2;
 }
 
 /* 深色主题：暖夜配色，与奶油色系同源 */

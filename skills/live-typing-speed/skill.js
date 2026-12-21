@@ -1058,7 +1058,7 @@
     setText('lbl-s-avg', t('sAvg'));
     setText('lbl-s-idle', t('sIdle'));
     var tabKeys = { day: 'tabDay', week: 'tabWeek', month: 'tabMonth', year: 'tabYear' };
-    var segs = document.querySelectorAll('.seg');
+    var segs = document.querySelectorAll('.stats-card .seg');
     for (var si = 0; si < segs.length; si++) {
       var rk = segs[si].getAttribute('data-range');
       if (tabKeys[rk]) segs[si].textContent = t(tabKeys[rk]);
@@ -1120,8 +1120,8 @@
       state.quoteIdx = (state.quoteIdx + 1) % pool.length;
       quote.textContent = pool[state.quoteIdx];
     }, 120000);
-    // 统计周期切换
-    var segs = document.querySelectorAll('.seg');
+    // 统计周期切换（限定统计卡内，避免选到顶部主导航）
+    var segs = document.querySelectorAll('.stats-card .seg');
     for (var j = 0; j < segs.length; j++) {
       segs[j].addEventListener('click', function () {
         var range = this.getAttribute('data-range');
@@ -1248,6 +1248,7 @@
       .then(function () {
         state.ready = true;
         syncCfgInputs();
+        applyTheme(); // 持久化主题加载完成后再回显
         renderPeaks();
         refreshToday();
         refreshSnapshot();
